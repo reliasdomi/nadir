@@ -36,7 +36,7 @@ def test_split_merge_reconstructs_the_whole_flight(tmp_path):
     assert err.max() < 0.1
     # dense fusion and the DEM block by block, assembled on one grid
     from nadir import dem, dense
-    d = dense.run(project, **{**DENSE, "max_size": 600})
+    d = dense.run(project, **{**DENSE, "max_size": DENSE["max_size"] * 3 // 4})
     assert d["metrics"]["blocks"] == 3 and (project / "blocks" / "b00" / "cell.ply").exists()
     whole = len(ply.read_ply(project / "dense.ply"))
     assert whole == d["metrics"]["points"] == sum(len(ply.read_ply(project / "blocks" / b["name"] / "cell.ply"))

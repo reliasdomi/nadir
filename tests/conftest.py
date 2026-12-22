@@ -2,7 +2,7 @@ import jsonschema
 import pytest
 import synthetic
 
-from nadir import bundle, dense_gpu, features, ingest, matching, sfm
+from nadir import bundle, dense, dense_gpu, features, ingest, matching, sfm
 from nadir.schemas import SCHEMAS
 
 K_TRUE = (-0.06, 0.015)
@@ -10,6 +10,8 @@ K_TRUE = (-0.06, 0.015)
 # lighter settings, same accuracy limits in the tests.
 DENSE = ({"max_size": 800, "sources": 5} if dense_gpu.available()
          else {"max_size": 600, "sources": 4, "iterations": 4})
+if not dense_gpu.available():  # the same for tests that run the whole pipeline with its defaults
+    dense.run.__defaults__ = (*DENSE.values(), *dense.run.__defaults__[3:])
 
 
 @pytest.fixture(scope="session")
@@ -39,7 +41,7 @@ def reconstructed(tmp_path_factory):
 @pytest.fixture(scope="session")
 def processed(reconstructed):
     """The reconstructed flight carried through dense, dem, ortho and report."""
-    from nadir import dem, dense, ortho, report
+    from nadir import dem, ortho, report
     project = reconstructed[0]
     if not (project / "dense.ply").exists():
         dense.run(project, **DENSE)

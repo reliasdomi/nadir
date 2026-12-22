@@ -24,7 +24,7 @@ def test_one_command_produces_every_product(reconstructed, tmp_path, capsys):
     jsonschema.validate(rep, SCHEMAS["nadir.report/1"])
     assert rep["summary"]["registered"] == 12 and rep["summary"]["ok"]
     assert all(c["pass"] for c in rep["checks"])
-    html = (out / "report.html").read_text()
+    html = (out / "report.html").read_text(encoding="utf-8")
     assert "All checks passed" in html and "data:image/png;base64," in html
     with rasterio.open(out / "ortho.tif") as src:
         assert src.count == 4 and src.crs.to_epsg() == read_json(out / "images.json")["epsg"]
