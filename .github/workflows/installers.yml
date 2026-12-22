@@ -1,0 +1,73 @@
+name: installers
+# Builds the installers and checks that each one starts. On a version tag it also opens a draft release with them.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run python packaging/build.py
+      - name: Start the app from the .dmg
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach build/Nadir-*.dmg -mountpoint /tmp/nadir -nobrowse
+          /tmp/nadir/Nadir.app/Contents/MacOS/Nadir --version
+          hdiutil detach /tmp/nadir
+      - name: Install silently and start the app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem build/Nadir-*-windows-setup.exe
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\Nadir\Nadir.exe" -ArgumentList '--version' -Wait -PassThru
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ runner.os }}
+          path: |
+            build/Nadir-*.dmg
+            build/Nadir-*-windows-setup.exe
+          if-no-files-found: error
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh packaging/build_linux.sh
+      - name: Start the AppImage
+        run: ./build/Nadir-*.AppImage --appimage-extract-and-run --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: build/Nadir-*.AppImage
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum Nadir-* > SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --title "Nadir ${GITHUB_REF_NAME#v}" --notes "See CHANGELOG.md" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

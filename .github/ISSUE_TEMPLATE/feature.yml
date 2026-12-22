@@ -1,0 +1,15 @@
+name: Idea or missing feature
+description: Something you need for your fields, surveys or agents.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need to do?
+      description: 'The task in your words, e.g. "plan drainage for a 20 ha field".'
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today?
+      description: Other software, manual steps, nothing yet.

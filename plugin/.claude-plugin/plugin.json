@@ -1,0 +1,6 @@
+{
+  "name": "nadir",
+  "version": "1.0.0",
+  "description": "Drone photogrammetry with Nadir: photos (RGB or multispectral) to orthomosaic, DSM/DTM, NDVI and a quality report, through Nadir's MCP server.",
+  "license": "MIT"
+}

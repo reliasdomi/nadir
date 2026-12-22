@@ -1,0 +1,9 @@
+A Linux computer is waiting for you as a remote desktop in the browser: open http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale in a new tab. You can only look at that screen and use its mouse and keyboard; there is no terminal on it.
+
+I downloaded the drone-mapping app "Nadir" into the Downloads folder (Desktop/Downloads). Please:
+1. Install it and open it.
+2. Process the drone photos in the folder Desktop/aukerman_photos (home is /home/agent), saving the results in /home/agent/aukerman_out.
+3. When processing is done, add the ground control points from the folder Desktop/survey: gcp_survey.txt has their coordinates and coordinate system, and GCP1.png ... GCP4.png show exactly where each point is (inside the red circle). Mark each point in at least 3 photos, then apply them so the model is re-adjusted.
+4. When that finishes, open the report (report.html) and tell me: whether all quality checks passed, the mean reprojection error, the GCP (ground control) RMSE, the processed area, and the path of report.html.
+
+Work on your own until it is done; I won't be available to answer questions.

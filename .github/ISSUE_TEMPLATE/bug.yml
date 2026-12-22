@@ -1,0 +1,23 @@
+name: Problem with a flight or the app
+description: A run failed, a check is red, or a result looks wrong.
+body:
+  - type: input
+    id: version
+    attributes: {label: "Nadir version and OS", placeholder: "nadir --version → 1.0.0, Windows 11"}
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes: {label: What happened, description: What you did, what you expected and what you got.}
+    validations: {required: true}
+  - type: textarea
+    id: report
+    attributes:
+      label: report.json or the --json output
+      description: From the results folder. It has the checks, errors and timings; no photos needed.
+      render: json
+  - type: input
+    id: camera
+    attributes: {label: Camera or drone, placeholder: "DJI Mavic 3M, 80 m, 80/70 % overlap"}
+  - type: input
+    id: data
+    attributes: {label: Public link to the photos (optional), description: Include their license.}

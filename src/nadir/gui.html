@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nadir</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="64 64 896 896"%3E%3Crect x="64" y="64" width="896" height="896" rx="200" fill="%232448c9"/%3E%3Cpath d="M874 522L878 587L864 650L832 707L786 752L732 785L676 806L620 819L566 826L512 828L458 825L405 816L353 797L305 768L264 730L231 684L208 633L193 578L185 522L185 464L192 405L209 347L237 291L278 244L331 208L390 188L453 185L512 197L565 219L612 248L653 277L693 306L734 336L776 369L817 411L852 462Z" fill="none" stroke="%23fff" stroke-opacity="0.45" stroke-width="40" stroke-linejoin="round"/%3E%3Cpath d="M782 505L787 550L777 595L754 634L721 665L682 686L641 698L602 704L566 707L530 707L495 706L459 700L423 690L390 672L360 647L337 617L320 582L309 544L304 505L304 465L310 425L321 385L341 347L370 314L406 290L447 277L490 275L530 285L566 302L596 322L624 343L650 362L678 381L708 402L738 429L764 464Z" fill="none" stroke="%23fff" stroke-opacity="0.72" stroke-width="40" stroke-linejoin="round"/%3E%3Cpath d="M685 488L689 513L684 537L671 559L652 575L629 585L607 590L586 592L566 592L548 592L530 591L511 589L492 585L473 577L457 565L443 548L434 530L428 509L425 488L426 466L429 445L436 423L447 403L462 386L482 373L504 366L527 366L548 372L567 381L583 393L597 404L610 414L625 423L642 434L659 448L675 466Z" fill="none" stroke="%23fff" stroke-opacity="1" stroke-width="40" stroke-linejoin="round"/%3E%3Ccircle cx="550" cy="487" r="30" fill="%23fff"/%3E%3C/svg%3E">
+<style>
+  /* Rail = a survey sheet (cool paper, slate ink, cobalt for actions); workspace = a light table
+     (always dark) so the imagery carries the color. System font on purpose: a desktop tool should
+     read like its OS. Layout is fixed and no motion moves a control (docs/AGENT_INTERFACE.md §4). */
+  :root { color-scheme: light dark;
+          --paper: #f3f5f4; --sheet: #ffffff; --field: #f8faf9; --ink: #14202a; --muted: #56636e; --line: #d5dbdf; --edge: #87939c;
+          --accent: #2448c9; --accent-ink: #ffffff; --accent-soft: #e4e9fb; --accent-down: #1b38a3;
+          --table: #1e252b; --table-ink: #dfe5e9; --table-muted: #a4b0b9; --table-line: #38434c;
+          --pass: #1a7048; --fail: #b3261e; --fail-soft: #fbeceb;
+          --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #161c21; --sheet: #1b2228; --field: #141a1e; --ink: #e6ebee; --muted: #9aa6af; --line: #2f3941; --edge: #66737d;
+            --accent: #7c9bff; --accent-ink: #0d1424; --accent-soft: #232d4a; --accent-down: #a3b9ff;
+            --table: #0f1418; --table-line: #2b353d;
+            --pass: #5cc994; --fail: #ff8a80; --fail-soft: #3a2220; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif; background: var(--paper);
+         color: var(--ink); font-variant-numeric: tabular-nums; display: grid; grid-template-rows: 64px minmax(0, 1fr); }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+  h2 { font-size: 13px; font-weight: 600; margin: 0; }
+  .muted { color: var(--muted); }
+  .icon { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* shortcuts: shown over their button only while Alt is held, so nothing moves */
+  button { position: relative; }
+  kbd { font: 600 10.5px/1 var(--mono); }
+  button > kbd { position: absolute; z-index: 2; right: -5px; top: -7px; padding: 3px 5px; border-radius: 4px; border: 1px solid var(--sheet); background: var(--ink); color: var(--sheet); display: none; }
+  [role=tab] > kbd { right: 0; top: 2px; }
+  body.alt button > kbd { display: block; }
+  .hint { margin: 0 0 0 auto; align-self: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+  /* header: wordmark, status in words, the pipeline as a row of named stages */
+  header { display: grid; grid-template-columns: 360px minmax(0, 1fr); align-items: center; border-bottom: 1px solid var(--line); background: var(--sheet); }
+  .brand { padding: 0 20px; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .brand .mark { width: 28px; height: 28px; }
+  .brand b { font-size: 19px; letter-spacing: -.01em; }
+  .brand span { color: var(--muted); font-size: 12px; padding-top: 4px; }
+  .run { padding: 0 22px; min-width: 0; }
+  .statusrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  #status { font-size: 14px; font-weight: 600; }
+  #status.failed { color: var(--fail); }
+  #track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; list-style: none; margin: 5px 0 0; padding: 0; }
+  #track li { font-size: 11px; line-height: 15px; color: var(--muted); border-top: 4px solid var(--line); padding-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #track li.done { border-color: var(--pass); color: var(--ink); }
+  #track li.running { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #track li.failed { border-color: var(--fail); color: var(--fail); font-weight: 600; }
+
+  main { display: grid; grid-template-columns: 360px minmax(0, 1fr); min-height: 0; }
+
+  /* controls */
+  .row { display: flex; gap: 6px; align-items: center; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  input[type=text], input[type=number], textarea { width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--edge); border-radius: 5px;
+          background: var(--field); color: var(--ink); font: inherit; caret-color: var(--accent); }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+  input[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--fail); background: var(--fail-soft); }
+  input[type=checkbox] { accent-color: var(--accent); margin: 0; width: 15px; height: 15px; }
+  input[type=number] { appearance: textfield; -moz-appearance: textfield; }
+  input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0; }
+  textarea { font: 12px/1.45 var(--mono); resize: none; display: block; }
+  button { padding: 6px 11px; min-height: 32px; border: 1px solid var(--edge); border-radius: 5px; background: var(--sheet); color: var(--ink);
+           font: inherit; cursor: pointer; white-space: nowrap; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+           transition: background-color .12s ease, border-color .12s ease, color .12s ease; }
+  button:active { background: var(--line); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.primary:active { background: var(--accent-down); border-color: var(--accent-down); }
+  button.ready { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  button.small { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+  button.quiet { border-color: transparent; background: none; color: var(--muted); }
+  button.wide { width: 100%; min-height: 40px; font-size: 14px; }
+  @media (hover: hover) and (pointer: fine) {
+    button:hover:not(:disabled) { border-color: var(--ink); }
+    button.primary:hover:not(:disabled) { background: var(--accent-down); border-color: var(--accent-down); }
+    button.quiet:hover:not(:disabled) { color: var(--ink); border-color: var(--edge); }
+  }
+  button:disabled { cursor: default; background: var(--paper); border-color: var(--line); color: var(--muted); }
+  button.quiet:disabled { background: none; border-color: transparent; }
+  button[aria-busy=true] { cursor: progress; }
+  :is(button, input, textarea, summary, .panel, .steps, pre):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :is(.panel, .steps, pre):focus-visible { outline-offset: -2px; }
+
+  /* rail: the flow as numbered steps, the last answer and its command pinned at the bottom */
+  aside { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border-right: 1px solid var(--line); background: var(--sheet); }
+  .steps { overflow-y: auto; padding: 4px 0; }
+  .step { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 10px; padding: 11px 20px 13px; }
+  .step + .step { border-top: 1px solid var(--line); }
+  .step > i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--edge); color: var(--muted);
+              display: grid; place-items: center; font-size: 11.5px; font-weight: 600; }
+  .step > i .icon { display: none; width: 12px; height: 12px; stroke-width: 2.4; }
+  .step.next > i { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+  .step.ok > i { border-color: var(--pass); background: var(--pass); color: var(--sheet); }
+  .step.warn > i { border-color: var(--fail); background: var(--fail); color: var(--sheet); }
+  .step:is(.ok, .warn) > i > span { display: none; }
+  .step.ok > i .yes, .step.warn > i .no { display: block; }
+  .step h2 { line-height: 22px; margin-bottom: 5px; }
+  details { margin-top: 8px; } summary { cursor: pointer; color: var(--muted); font-size: 12px; border-radius: 3px; width: fit-content; }
+  details textarea { margin-top: 6px; }
+  dl.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 10px 0 0; font-size: 12.5px; }
+  dl.facts:empty { display: none; }
+  dl.facts dt { color: var(--muted); } dl.facts dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+  .dock { border-top: 1px solid var(--line); padding: 10px 20px 14px; background: var(--paper); }
+  .dock .row { justify-content: space-between; margin: 4px 0; }
+  .dock h2 { color: var(--muted); font-weight: 500; font-size: 12px; }
+  #cli { background: var(--sheet); border-color: var(--line); }
+  #result { min-height: 38px; max-height: 112px; overflow-y: auto; display: flex; gap: 7px; font-size: 12.5px; line-height: 19px; overflow-wrap: anywhere; }
+  #result .icon { margin-top: 3px; }
+  #result:empty::before { content: "The answer to each action appears here."; color: var(--muted); }
+  #result.good, #result.bad { color: var(--ink); } #result.bad .icon, #result.bad b { color: var(--fail); } #result.good .icon { color: var(--pass); }
+  #result b { font-weight: 600; } #result p { margin: 0; }
+  .bad { color: var(--fail); } .good { color: var(--pass); }
+
+  /* workspace: tabs on top, the light table below */
+  section.view { display: grid; grid-template-rows: 44px minmax(0, 1fr); min-height: 0; min-width: 0; }
+  .tabs { display: flex; padding: 0 22px 0 10px; border-bottom: 1px solid var(--line); background: var(--sheet); min-width: 0; }
+  [role=tablist] { display: flex; gap: 2px; align-items: end; }
+  [role=tab] { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 10px 12px 9px; color: var(--muted); height: 44px; }
+  [role=tab]:active { background: none; }
+  [role=tab][aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  [role=tab]:focus-visible { outline-offset: -4px; }
+  .panel { overflow: auto; min-height: 0; padding: 20px 22px 28px; }
+  .empty { max-width: 48ch; margin: 12vh auto 0; text-align: center; text-wrap: pretty; color: var(--muted); font-size: 14px; }
+  .empty b { display: block; color: var(--ink); font-size: 17px; margin-bottom: 6px; text-wrap: balance; }
+
+  /* checks: one verdict line, what needs attention with its fix, then what passed */
+  #checks { max-width: 920px; }
+  .verdict { font-size: 19px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; margin: 0 0 4px; text-wrap: balance; }
+  .sub { color: var(--muted); margin: 0; max-width: 72ch; overflow-wrap: anywhere; }
+  .fixes { list-style: none; margin: 18px 0 0; padding: 0; border-radius: 6px; background: var(--fail-soft); }
+  .fixes > li { display: grid; grid-template-columns: 58px minmax(0, 1fr); padding: 12px 16px 13px; }
+  .fixes > li + li { border-top: 1px solid color-mix(in srgb, var(--fail) 22%, transparent); }
+  .fixes .top { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
+  .fixes .top b { font-size: 14px; }
+  .fixes p { margin: 3px 0 0; max-width: 72ch; overflow-wrap: anywhere; }
+  .fixes ul { margin: 8px 0 0; padding: 0; list-style: none; columns: 260px; column-gap: 24px; }
+  .fixes ul li { overflow-wrap: anywhere; break-inside: avoid; }
+  .res { font-size: 11.5px; font-weight: 700; line-height: 20px; white-space: nowrap; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; margin-top: 10px; }
+  td, th { padding: 6px 14px 6px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  thead th { font-size: 12px; font-weight: 500; color: var(--muted); border-bottom: none; padding-bottom: 0; }
+  thead th:first-child, td.res { width: 58px; }
+  th[scope=rowgroup] { padding-top: 18px; font-weight: 600; border-bottom-color: var(--edge); }
+  td.val { font-weight: 600; } td.needs { color: var(--muted); }
+  .skeleton { margin-top: 22px; display: grid; gap: 14px; }
+  .skeleton i { height: 12px; border-radius: 3px; background: var(--line); }
+  .skeleton i:nth-child(2n) { width: 74%; } .skeleton i:nth-child(3n) { width: 58%; }
+
+  /* maps: the products bar and the light table */
+  #p-products { padding: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--table); color: var(--table-ink); overflow: hidden; }
+  .prodhead { display: flex; gap: 10px; align-items: start; padding: 10px 16px; border-bottom: 1px solid var(--table-line); min-height: 53px; }
+  .prodbar { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
+  .prodhead button { background: transparent; color: var(--table-ink); border-color: transparent; }
+  .prodhead > button { color: var(--table-muted); }
+  .prodbar button[aria-pressed=true] { background: var(--table-ink); color: #14202a; border-color: var(--table-ink); font-weight: 600; }
+  .prodhead button:focus-visible { outline-color: #9db3ff; }
+  @media (hover: hover) and (pointer: fine) { .prodhead button:hover:not(:disabled) { border-color: var(--table-muted); color: var(--table-ink); }
+    .prodbar button[aria-pressed=true]:hover:not(:disabled) { color: #14202a; } }
+  .stage { position: relative; min-height: 0; background: #000; }  /* the previews' no-data color: the map has no frame */
+  #prodimg { position: absolute; inset: 14px; width: calc(100% - 28px); height: calc(100% - 28px); object-fit: contain; transition: opacity .15s ease; }
+  .stage[aria-busy=true] #prodimg { opacity: .3; }
+  #prodbusy { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 7px 14px; border-radius: 5px; background: var(--table); color: var(--table-ink); font-weight: 600; white-space: nowrap; }
+  #prodcap { margin: 0; padding: 10px 16px 12px; border-top: 1px solid var(--table-line); color: var(--table-muted); min-height: 62px; display: flex; gap: 24px; align-items: center; }
+  #prodcap b { color: var(--table-ink); }
+  #prodcap .what { flex: 1; min-width: 0; } #prodcap .what > span { display: block; }
+  .legend { display: grid; grid-template-columns: auto 160px auto; gap: 8px; align-items: center; white-space: nowrap; color: var(--table-ink); }
+  .legend i { height: 10px; border-radius: 2px; }
+  #p-products .empty { color: var(--table-muted); padding: 0 20px; } #p-products .empty b { color: var(--table-ink); }
+
+  /* ground control: the points on the left, the photo as large as the window allows */
+  #p-gcp { display: grid; grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); gap: 24px; padding-bottom: 16px; }
+  .points { display: flex; flex-direction: column; min-height: 0; }
+  .points h2 { margin: 14px 0 5px; } .points h2:first-child { margin-top: 0; }
+  .xyz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 4px; }
+  .tools { display: flex; gap: 6px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+  .check { display: flex; gap: 6px; align-items: center; margin-right: auto; min-height: 32px; cursor: pointer; }
+  ul.list { list-style: none; padding: 0; margin: 0; min-height: 80px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--sheet); }
+  #points { flex: 0 1 auto; max-height: 190px; } #gphotos { flex: 1 1 110px; }
+  ul.list:empty::after { content: attr(data-empty); display: block; padding: 9px 10px; color: var(--muted); font-size: 12.5px; }
+  ul.list li + li { border-top: 1px solid var(--line); }
+  ul.list button { width: 100%; justify-content: space-between; gap: 10px; text-align: left; border: none; border-radius: 0; background: none; padding: 6px 10px; }
+  ul.list button small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; }
+  ul.list button em { font-style: normal; font-size: 12px; color: var(--muted); flex: none; } ul.list button em.good { color: var(--pass); }
+  @media (hover: hover) and (pointer: fine) { ul.list button:hover { background: var(--paper); } }
+  ul.list button[aria-pressed=true] { background: var(--accent-soft); font-weight: 600; }
+  ul.list button:focus-visible { outline-offset: -2px; }
+  .photo { min-width: 0; }
+  #viewcap { margin: 0 0 8px; height: 38px; line-height: 19px; overflow: hidden; }
+  #viewcap b { font-weight: 600; }
+  #viewer { position: relative; width: 420px; height: 420px; background: var(--table); overflow: hidden; border-radius: 4px; }
+  #viewer.live { cursor: crosshair; } #viewer[aria-busy=true] { cursor: progress; }
+  #viewer img { position: absolute; left: 0; top: 0; }
+  #viewer .empty { margin: 0; position: absolute; left: 24px; right: 24px; top: 50%; transform: translateY(-50%); max-width: none; color: var(--table-muted); }
+  #viewer .empty b { color: var(--table-ink); } #viewer .empty span { display: block; max-width: 40ch; margin: 0 auto; }
+  #cross, #mark { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; pointer-events: none; }
+  #cross { border: 2px dashed #ffd23f; border-radius: 50%; }
+  #mark::before, #mark::after { content: ""; position: absolute; background: #ff3b30; box-shadow: 0 0 0 1px rgba(255,255,255,.7); }
+  #mark::before { left: 12px; top: 0; width: 2px; height: 26px; } #mark::after { top: 12px; left: 0; height: 2px; width: 26px; }
+  .markat { display: flex; gap: 6px; align-items: center; }
+  .markat input { width: 80px; }
+
+  #log { font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-width: 120ch; }
+
+  /* the only motion: the stage that is running breathes */
+  @media (prefers-reduced-motion: no-preference) {
+    #track li.running, .skeleton { animation: working 1.8s ease-in-out infinite; }
+    @keyframes working { 50% { opacity: .55; } }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  /* the window is at least 1100x720; below that (a browser tab, 200% zoom) the rail narrows, then stacks */
+  @media (max-width: 1220px) { #track li { font-size: 10.5px; } .legend { grid-template-columns: auto 110px auto; } }
+  @media (max-width: 1000px) { header, main { grid-template-columns: 290px minmax(0, 1fr); } .brand span, .hint { display: none; } #p-gcp { grid-template-columns: minmax(0, 1fr); } .points { min-height: 520px; } }
+  @media (max-width: 760px) {
+    html, body { height: auto; } body { display: block; }
+    header, main { grid-template-columns: minmax(0, 1fr); } header { padding: 12px 0; gap: 10px; }
+    #track li { font-size: 0; padding: 0; } #status { white-space: normal; }
+    aside { border-right: none; } .view { border-top: 1px solid var(--line); min-height: 90vh; } .tabs { overflow-x: auto; }
+    #p-products { grid-template-rows: auto minmax(320px, 1fr) auto; } #prodcap { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-yes" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 5"/></symbol>
+  <symbol id="i-no" viewBox="0 0 16 16"><path d="M8 3v6M8 12.6v.1"/></symbol>
+  <symbol id="i-fail" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><path d="M8 7.2V12M8 4v.1"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></symbol>
+</svg>
+<header>
+  <div class="brand"><svg class="mark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="64 64 896 896"><rect x="64" y="64" width="896" height="896" rx="200" fill="#2448c9"/><path d="M874 522L878 587L864 650L832 707L786 752L732 785L676 806L620 819L566 826L512 828L458 825L405 816L353 797L305 768L264 730L231 684L208 633L193 578L185 522L185 464L192 405L209 347L237 291L278 244L331 208L390 188L453 185L512 197L565 219L612 248L653 277L693 306L734 336L776 369L817 411L852 462Z" fill="none" stroke="#fff" stroke-opacity="0.45" stroke-width="40" stroke-linejoin="round"/><path d="M782 505L787 550L777 595L754 634L721 665L682 686L641 698L602 704L566 707L530 707L495 706L459 700L423 690L390 672L360 647L337 617L320 582L309 544L304 505L304 465L310 425L321 385L341 347L370 314L406 290L447 277L490 275L530 285L566 302L596 322L624 343L650 362L678 381L708 402L738 429L764 464Z" fill="none" stroke="#fff" stroke-opacity="0.72" stroke-width="40" stroke-linejoin="round"/><path d="M685 488L689 513L684 537L671 559L652 575L629 585L607 590L586 592L566 592L548 592L530 591L511 589L492 585L473 577L457 565L443 548L434 530L428 509L425 488L426 466L429 445L436 423L447 403L462 386L482 373L504 366L527 366L548 372L567 381L583 393L597 404L610 414L625 423L642 434L659 448L675 466Z" fill="none" stroke="#fff" stroke-opacity="1" stroke-width="40" stroke-linejoin="round"/><circle cx="550" cy="487" r="30" fill="#fff"/></svg><b>Nadir</b><span>drone photogrammetry</span></div>
+  <div class="run">
+    <div class="statusrow">
+      <div id="status" class="cut" role="status" aria-live="polite" aria-label="Processing status">Idle — choose a photo folder</div>
+      <button id="btnStatus" class="small quiet" aria-label="Refresh status"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button>
+    </div>
+    <ol id="track" aria-label="Processing stages"></ol>
+  </div>
+</header>
+<main>
+  <aside aria-label="Project">
+    <div class="steps">
+      <div class="step" id="s-photos"><i aria-hidden="true"><span>1</span><svg class="icon yes"><use href="#i-yes"/></svg><svg class="icon no"><use href="#i-no"/></svg></i><div>
+        <h2><label for="photos">Photos</label></h2>
+        <div class="row"><input id="photos" type="text" spellcheck="false" autocomplete="off" aria-label="Photos folder path" placeholder="Folder with the flight photos">
+          <button id="pickPhotos" aria-label="Choose photos folder">Choose</button></div>
+      </div></div>
+      <div class="step" id="s-out"><i aria-hidden="true"><span>2</span><svg class="icon yes"><use href="#i-yes"/></svg><svg class="icon no"><use href="#i-no"/></svg></i><div>
+        <h2><label for="out">Results folder</label></h2>
+        <div class="row"><input id="out" type="text" spellcheck="false" autocomplete="off" aria-label="Output folder path" placeholder="Where maps and the report go">
+          <button id="pickOut" aria-label="Choose output folder">Choose</button></div>
+      </div></div>
+      <div class="step" id="s-check"><i aria-hidden="true"><span>3</span><svg class="icon yes"><use href="#i-yes"/></svg><svg class="icon no"><use href="#i-no"/></svg></i><div>
+        <h2>Check the flight</h2>
+        <div class="pair">
+          <button id="btnInspect" aria-label="Inspect photos">Inspect</button>
+          <button id="btnEstimate" aria-label="Estimate time and memory">Estimate</button>
+        </div>
+        <dl class="facts" id="flightFacts" aria-label="Flight summary"></dl>
+      </div></div>
+      <div class="step" id="s-run"><i aria-hidden="true"><span>4</span><svg class="icon yes"><use href="#i-yes"/></svg><svg class="icon no"><use href="#i-no"/></svg></i><div>
+        <h2>Process</h2>
+        <button id="btnRun" class="wide" aria-label="Run processing"><span id="runLabel">Process flight</span></button>
+        <details><summary>Advanced options</summary>
+          <textarea id="config" rows="2" spellcheck="false" aria-label="Processing options as JSON" placeholder='{"sfm": {"block_size": 150}}'></textarea></details>
+      </div></div>
+      <div class="step" id="s-results"><i aria-hidden="true"><span>5</span><svg class="icon yes"><use href="#i-yes"/></svg><svg class="icon no"><use href="#i-no"/></svg></i><div>
+        <h2>Results</h2>
+        <div class="pair">
+          <button id="btnReport" aria-label="Show quality report">Quality report</button>
+          <button id="btnOpenReport" aria-label="Open report.html in the browser">Open report</button>
+        </div>
+        <dl class="facts" id="resultFacts" aria-label="Result summary"></dl>
+      </div></div>
+    </div>
+    <div class="dock">
+      <div id="result" aria-label="Result of the last action" role="log" aria-live="polite"></div>
+      <div class="row"><h2><label for="cli">Same action from the command line</label></h2>
+        <button id="btnCopy" class="small quiet" aria-label="Copy command">Copy</button></div>
+      <textarea id="cli" rows="2" readonly spellcheck="false" aria-label="Equivalent CLI command of the last action" placeholder="Each action shows its nadir command here."></textarea>
+    </div>
+  </aside>
+  <section class="view" aria-label="Workspace">
+    <div class="tabs">
+      <div role="tablist" aria-label="Views">
+        <button role="tab" id="tab-checks" aria-controls="p-checks" aria-selected="true">Checks</button>
+        <button role="tab" id="tab-products" aria-controls="p-products" aria-selected="false">Maps</button>
+        <button role="tab" id="tab-gcp" aria-controls="p-gcp" aria-selected="false">Ground control</button>
+        <button role="tab" id="tab-log" aria-controls="p-log" aria-selected="false">Log</button>
+      </div>
+      <p class="hint" id="althint">Hold Alt to see the shortcuts</p>
+    </div>
+    <div class="panel" id="p-checks" role="tabpanel" aria-labelledby="tab-checks" tabindex="0">
+      <div id="checks" aria-label="Checks"></div>
+    </div>
+    <div class="panel" id="p-products" role="tabpanel" aria-labelledby="tab-products" hidden>
+      <div class="prodhead">
+        <div class="prodbar" id="prodbar" role="group" aria-label="Products"></div>
+        <button id="btnProducts" aria-label="Refresh products"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button>
+      </div>
+      <div class="stage" id="stage">
+        <img id="prodimg" alt="" hidden>
+        <span id="prodbusy" hidden></span>
+        <p class="empty" id="prodempty"><b>No maps yet</b>Process a flight, or choose a results folder that already has one.</p>
+      </div>
+      <p id="prodcap" aria-live="polite"></p>
+    </div>
+    <div class="panel" id="p-gcp" role="tabpanel" aria-labelledby="tab-gcp" hidden>
+      <div class="points">
+        <h2><label for="crs">Coordinate system of the points</label></h2>
+        <input id="crs" type="text" spellcheck="false" aria-label="GCP coordinate system" placeholder="EPSG code, e.g. EPSG:32617">
+        <h2><label for="gname">New point</label></h2>
+        <input id="gname" type="text" spellcheck="false" aria-label="Point name" placeholder="Name, e.g. GCP1">
+        <div class="xyz">
+          <input id="gx" type="number" step="any" aria-label="Point X (easting)" placeholder="X (east)">
+          <input id="gy" type="number" step="any" aria-label="Point Y (northing)" placeholder="Y (north)">
+          <input id="gz" type="number" step="any" aria-label="Point Z (elevation)" placeholder="Z (height)"></div>
+        <div class="tools">
+          <label class="check" title="Kept out of the adjustment and used only to measure the error"><input id="gcheck" type="checkbox" aria-label="Checkpoint (not used in the adjustment)"> Checkpoint only</label>
+          <button id="btnAddPoint" aria-label="Add point">Add point</button></div>
+        <h2 id="pointsHead">Points</h2>
+        <ul class="list" id="points" aria-label="Ground control points" data-empty="No points yet. Type the name and coordinates from your survey above."></ul>
+        <div class="tools"><button id="btnLocate" class="small" aria-label="Find selected point in photos">Find in photos</button>
+          <button id="btnDelPoint" class="small quiet" aria-label="Remove selected point">Remove point</button></div>
+        <h2>Photos that see it</h2>
+        <ul class="list" id="gphotos" aria-label="Photos that see the selected point" data-empty="Select a point to list the photos that see it."></ul>
+        <p class="muted" id="gcpstate" style="margin:8px 0 0" aria-live="polite"></p>
+        <div class="tools">
+          <button id="btnSave" aria-label="Save marks">Save marks</button>
+          <button id="btnApply" aria-label="Apply ground control and re-adjust">Apply and re-adjust</button></div>
+      </div>
+      <div class="photo">
+        <p id="viewcap" class="muted" aria-live="polite"></p>
+        <div id="viewer" role="group" aria-label="Photo viewer: click the target to mark it"><img id="vimg" alt="" hidden><div id="cross" hidden></div><div id="mark" hidden></div>
+          <p class="empty" id="viewempty"><b>Mark the target in each photo</b><span>Add or select a point, pick a photo that sees it, then click the center of the target. A dashed yellow circle shows where Nadir expects it.</span></p></div>
+        <div class="tools" id="viewtools">
+          <button id="zoomIn" aria-label="Zoom in">Zoom in</button>
+          <button id="zoomOut" aria-label="Zoom out">Zoom out</button>
+          <span class="markat" style="margin-left:auto"><span class="muted">Pixel</span>
+          <input id="mx" type="number" step="any" aria-label="Mark pixel x" placeholder="x">
+          <input id="my" type="number" step="any" aria-label="Mark pixel y" placeholder="y">
+          <button id="btnSetMark" aria-label="Set mark at these pixel coordinates">Set mark</button>
+          <button id="btnDelMark" class="quiet" aria-label="Remove mark from this photo">Remove</button></span>
+        </div>
+      </div>
+    </div>
+    <div class="panel" id="p-log" role="tabpanel" aria-labelledby="tab-log" tabindex="0" hidden>
+      <pre id="log" aria-label="Processing log">Nothing has run yet. The messages of each stage appear here while a flight is processed.</pre>
+    </div>
+  </section>
+</main>
+<script>
+const T = new URLSearchParams(location.search).get("t");
+const $ = (id) => document.getElementById(id);
+const state = { points: [], sel: -1, located: [], photo: null, photos: {}, view: null, polling: null, product: null,
+  job: "idle", inspected: null, flight: {}, out: "", dirty: false, seq: 0 };
+const STAGES = ["ingest", "features", "matching", "sfm", "bundle", "dense", "dem", "terrain", "ortho", "indices", "report"];
+const STAGE_NAME = { ingest: "Read photos", features: "Features", matching: "Matching", sfm: "Alignment", bundle: "Adjustment", dense: "Dense cloud",
+  dem: "Elevation", terrain: "Terrain", ortho: "Orthomosaic", indices: "Indices", report: "Report" };
+const TRACK_NAME = { ...STAGE_NAME, ingest: "Photos", dense: "Dense", ortho: "Ortho" };  // fits at the smallest window
+const PRODUCT = {  // name, what it shows (one line, for someone reading the map)
+  "ortho.tif": ["Orthomosaic", "The photos stitched into one map, corrected for terrain and georeferenced."],
+  "dsm.tif": ["Surface (DSM)", "Height of the top surface: canopy, buildings and ground."],
+  "dtm.tif": ["Terrain (DTM)", "Bare-ground height with vegetation and buildings removed."],
+  "ndvi.tif": ["NDVI", "Vegetation vigor: higher values mean denser, more active canopy."],
+  "ndre.tif": ["NDRE", "Red-edge vigor: sensitive to nitrogen in dense canopy."],
+  "slope.tif": ["Slope", "Ground slope from the terrain model."],
+  "ponding.tif": ["Ponding", "Low spots where water would collect, by depth."],
+  "dense.ply": ["Point cloud", "Dense 3D points, seen from above."] };
+const ISSUE = { no_gps: "no GPS position", blurry: "blurry", overexposed: "overexposed", underexposed: "underexposed" };
+
+const RAMP = {  // the preview's own colormaps (preview.py): CSS stops, color at the low end, at the high end
+  turbo: ["#30123b,#4662d7,#36aaf9,#1ae4b6,#72fe5e,#c8ef34,#faba39,#f66b19,#ca2a04,#7a0403", "dark blue", "dark red"],
+  rdylgn: ["#d73027,#fc8d59,#fee08b,#d9ef8b,#91cf60,#1a9850", "red", "green"] };
+
+// ---------------------------------------------------------------- text
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = (v, d = 2) => typeof v === "number" ? (Number.isInteger(v) ? v.toLocaleString("en-US") : v.toLocaleString("en-US", { maximumFractionDigits: d })) : v;
+const count = (n, one, many = one + "s") => `${num(n)} ${n === 1 ? one : many}`;
+const human = (s) => (s = String(s ?? "").replace(/_/g, " "), s.charAt(0).toUpperCase() + s.slice(1));
+const sentence = (s) => { s = String(s ?? ""); s = (s.charAt(0).toUpperCase() + s.slice(1)).replace(/>=/g, "≥").replace(/<=/g, "≤"); return !s || /[.!?]$/.test(s) ? s : s + "."; };
+const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const val = (id) => $(id).value.trim();
+
+// the answer to the last action: always in the same place, in words, with the fix when there is one
+function say(kind, text, fix) {
+  $("result").className = kind;
+  $("result").innerHTML = text ? icon({ good: "yes", bad: "fail" }[kind] || "info") +
+    `<p>${kind === "bad" ? "<b>Error.</b> " : ""}${esc(text)}${fix ? `<br><b>Fix:</b> ${esc(fix)}` : ""}</p>` : "";
+}
+class Problem extends Error { constructor(message, fix) { super(message); this.fix = fix; } }
+
+async function api(action, args = {}, quiet = false) {
+  let out;
+  try { out = await (await fetch(`/api/${action}?t=${T}`, { method: "POST", body: JSON.stringify(args) })).json(); }
+  catch (e) { throw new Problem("Nadir is not responding.", "Close this window and open Nadir again. A flight that is processing keeps running."); }
+  if (out.cli && !quiet) $("cli").value = out.cli;  // background refreshes do not replace the user's last command
+  if (!out.ok) { const e = out.error || {}; const at = [].concat(e.where || []);
+    throw new Problem(sentence(e.message || e.error) + (at.length ? ` (${at.slice(0, 3).join(", ")}${at.length > 3 ? ", …" : ""})` : ""), e.fix ? sentence(e.fix) : ""); }
+  return out.result;
+}
+function need(id, what) {
+  if (val(id)) return val(id);
+  $(id).setAttribute("aria-invalid", "true"); $(id).focus();
+  throw new Problem(`The ${what} is empty.`, `Fill in the ${what} and try again.`);
+}
+document.addEventListener("input", (e) => e.target.removeAttribute("aria-invalid"));
+function remember() {
+  for (const id of ["photos", "out"]) { const el = $(id); el.title = el.value; if (document.activeElement !== el) el.scrollLeft = el.scrollWidth; }  // show the folder name, not the root
+  try { localStorage.setItem("nadir", JSON.stringify({ photos: val("photos"), out: val("out"), crs: val("crs") })); } catch (e) {} }
+
+// ---------------------------------------------------------------- the flow: which step is next, which are done
+function mark(id, cls) { $(id).classList.remove("ok", "warn"); if (cls) $(id).classList.add(cls); }
+function showFlow() {
+  const j = state.job, stopped = j === "failed" || j === "cancelled";
+  const next = j === "running" ? "run" : (!val("photos") || state.inspected === "error") && j !== "done" ? "photos" : !val("out") ? "out" : j === "done" ? "results"
+    : stopped || state.inspected ? "run" : "check";
+  for (const s of ["photos", "out", "check", "run", "results"]) $("s-" + s).classList.toggle("next", s === next);
+  mark("s-photos", state.inspected === "error" ? "warn" : val("photos") && "ok"); mark("s-out", val("out") && "ok");
+  mark("s-check", { pass: "ok", fail: "warn" }[state.inspected]); mark("s-run", j === "done" ? "ok" : stopped ? "warn" : "");
+  const main = { photos: "pickPhotos", out: "pickOut", check: "btnInspect", run: "btnRun", results: "btnReport" };
+  for (const [s, id] of Object.entries(main)) $(id).classList.toggle("primary", s === next);  // one main button at a time
+  $("btnRun").classList.toggle("ready", next === "check");
+  $("btnRun").disabled = $("btnApply").disabled = j === "running";
+  $("runLabel").textContent = { running: "Processing…", done: "Process again", failed: "Resume processing", cancelled: "Resume processing" }[j] || "Process flight";
+}
+function facts(id, rows) { $(id).innerHTML = rows.filter((r) => r[1] != null).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(""); }
+function flightFacts(more) {  // Inspect and Estimate fill the same summary
+  const f = Object.assign(state.flight, more);
+  facts("flightFacts", ["Photos", "Overlap front / side", "Ground resolution", "Flight height", "Time", "Memory", "Disk", "GPU"].map((k) => [k, f[k]]));
+}
+
+// ---------------------------------------------------------------- checks
+function showEmptyChecks() {
+  const running = state.job === "running";
+  $("checks").innerHTML = `<p class="empty">${running
+    ? "<b>The flight is processing</b>The quality report opens here when it finishes. You can close this window: processing continues, and opening the same results folder shows its progress."
+    : val("photos") ? "<b>Check this flight before processing it</b>Press Inspect: Nadir measures the overlap, reads the GPS tags and looks for blurry photos, and says how to fix what fails."
+    : "<b>Start with a folder of drone photos</b>Choose it on the left, then press Inspect. Nadir checks overlap, GPS tags and blurry photos before you spend time processing."}</p>`;
+}
+function showWorking(title, sub) {
+  $("checks").innerHTML = `<p class="verdict">${esc(title)}</p><p class="sub">${esc(sub)}</p><div class="skeleton" aria-hidden="true">${"<i></i>".repeat(6)}</div>`;
+  selectTab("checks");
+}
+function showProblem(title, message, fix, next) {
+  $("checks").innerHTML = `<p class="verdict bad">${esc(title)}</p><p class="sub">${esc(next || "")}</p><ul class="fixes" aria-label="What went wrong"><li><span class="res bad">ERROR</span><div>` +
+    `<div class="top"><b>${esc(sentence(message))}</b></div>${fix ? `<p>${esc(sentence(fix))}</p>` : ""}</div></li></ul>`;
+  selectTab("checks");
+}
+function problemPhotos(problems) {
+  const by = new Map(); problems.forEach((p) => by.set(p.photo, [...(by.get(p.photo) || []), ISSUE[p.issue] || human(p.issue)]));
+  const rows = [...by].map(([name, issues]) => `<li>${esc(name)}: ${esc(issues.join(", "))}</li>`);
+  return `<ul aria-label="Photos with problems">${rows.slice(0, 40).join("")}${rows.length > 40 ? `<li>and ${num(rows.length - 40)} more (the command below lists them all)</li>` : ""}</ul>`;
+}
+function showChecks(title, checks, { sub = "", problems = [], select = true } = {}) {
+  checks = checks || [];
+  const bad = checks.filter((c) => !c.pass), good = checks.filter((c) => c.pass), groups = {};
+  good.forEach((c) => (groups[c.stage || ""] ||= []).push(c));
+  const fixes = bad.map((c) => `<li><span class="res bad">FAIL</span><div><div class="top"><b>${esc(c.label)}</b><span>${esc(c.shown)}${c.needs ? `, needs ${esc(c.needs)}` : ""}</span>` +
+    `${c.stage ? `<span class="muted">${esc(STAGE_NAME[c.stage] || human(c.stage))}</span>` : ""}</div><p>${esc(sentence(c.fix || ""))}</p>${c.name === "no_problem_photos" ? problemPhotos(problems) : ""}</div></li>`).join("");
+  const rows = Object.entries(groups).map(([stage, cs]) =>
+    (stage ? `<tr><th scope="rowgroup" colspan="4">${esc(STAGE_NAME[stage] || human(stage))}</th></tr>` : "") +
+    cs.map((c) => `<tr><td class="res good">PASS</td><td>${esc(c.label)}</td><td class="val">${esc(c.shown)}</td><td class="needs">${esc(c.needs)}</td></tr>`).join("")).join("");
+  const verdict = !checks.length ? "no checks yet" : bad.length ? `${num(bad.length)} of ${count(checks.length, "check")} failed` : `all ${num(checks.length)} checks passed`;
+  $("checks").innerHTML = `<p class="verdict ${bad.length ? "bad" : "good"}">${esc(title)}: ${verdict}</p><p class="sub">${esc(sub)}</p>` +
+    (fixes ? `<ul class="fixes" aria-label="Failed checks">${fixes}</ul>` : "") +
+    (rows ? `<table aria-label="${esc(title)} checks"><thead><tr><th scope="col">Result</th><th scope="col">Check</th><th scope="col">Value</th><th scope="col">Needed</th></tr></thead><tbody>${rows}</tbody></table>` : "");
+  $("p-checks").scrollTop = 0;
+  if (select) selectTab("checks");
+}
+
+// ---------------------------------------------------------------- folders, inspection, processing
+async function pick(id) {
+  const r = await api("pick_folder");
+  if (r.path) { $(id).value = r.path; $(id).dispatchEvent(new Event("change")); }
+  else { $(id).focus(); if (r.note) say("info", sentence(r.note)); }
+}
+async function inspect() {
+  const photos = need("photos", "photos folder"); remember();
+  showWorking("Inspecting the photos", "Reading GPS and camera data and measuring overlap and sharpness. This takes longer on large flights.");
+  let r;
+  try { r = await api("inspect", { photos }); }
+  catch (e) { if (photos !== val("photos")) return; state.inspected = "error"; showFlow(); showProblem("The photos could not be inspected", e.message, e.fix); throw e; }
+  if (photos !== val("photos")) return;  // another folder was chosen meanwhile
+  const pct = (v) => v == null ? "unknown" : `${Math.round(100 * v)} %`, o = r.overlap, ok = r.checks.every((c) => c.pass);
+  flightFacts({ Photos: num(r.photos), "Overlap front / side": `${pct(o.front_median)} / ${pct(o.side_median)}`,
+    "Ground resolution": r.gsd_cm == null ? null : `${num(r.gsd_cm, 1)} cm/px`, "Flight height": r.height_agl_m == null ? null : `${num(r.height_agl_m, 0)} m` });
+  state.inspected = ok ? "pass" : "fail"; showFlow();
+  say("good", `Inspected ${count(r.photos, "photo")}.`);
+  showChecks("Flight inspection", r.checks, { problems: r.problems, sub: (ok ? "This flight is ready to process. " : "You can still process this flight, but the areas behind a failed check may come out weak. ") +
+    `${r.cameras.length === 1 ? "Camera" : "Cameras"}: ${r.cameras.map((c) => `${c.key} (${count(c.count, "photo")})`).join(", ")}.` });
+}
+async function estimate() {
+  const r = await api("estimate", { photos: need("photos", "photos folder") }); remember();
+  const min = Math.max(1, Math.round(r.time_s.total / 60));
+  flightFacts({ Photos: num(r.photos), Time: min < 90 ? `about ${min} min` : `about ${num(min / 60, 1)} h`, Memory: `${num(r.ram_gb, 1)} GB`, Disk: `${num(r.disk_gb, 1)} GB`, GPU: r.gpu ? "yes" : "no, uses the CPU" });
+  say("good", `Estimated for ${count(r.photos, "photo")}. The time is a rough guide measured on a fast computer.`);
+}
+async function run() {
+  const photos = need("photos", "photos folder"), out = need("out", "results folder"), config = val("config");
+  if (config) try { JSON.parse(config); } catch (e) { $("config").closest("details").open = true; $("config").setAttribute("aria-invalid", "true"); $("config").focus();
+    throw new Problem("The advanced options are not valid JSON.", 'Use the form {"sfm": {"block_size": 150}} or leave the box empty.'); }
+  const r = await api("run", { photos, out, config }); remember();
+  say("info", "Processing started. The bar at the top shows each stage."); started(r);
+}
+function started(job) { setStatus({ ...job, text: job.text || "Starting…" }); showEmptyChecks(); poll(); status(true).catch(() => {}); }
+function statusText(job) {
+  const at = STAGE_NAME[job.stage] || job.stage;
+  if (job.state === "failed") return `Stopped${at ? ` at ${at}` : ""}. Checks shows the cause.`;
+  if (job.state === "cancelled") return `Cancelled${at ? ` at ${at}` : ""}. Resume to continue from there.`;
+  return (job.text || human(job.state)).replace(`— ${job.stage} —`, `— ${at} —`);
+}
+function setStatus(job) {
+  const was = state.job; state.job = job.state;
+  const text = statusText(job);
+  if ($("status").textContent !== text) $("status").textContent = text;
+  $("status").title = text; $("status").classList.toggle("failed", job.state === "failed");
+  document.title = job.state === "running" ? `${Math.round(100 * (job.progress || 0))}% · Nadir` : "Nadir";
+  const st = job.stages || {}, names = Object.keys(st).length ? Object.keys(st) : STAGES;
+  $("track").innerHTML = names.map((s) => {
+    const k = job.state === "failed" && s === job.stage ? "failed" : st[s] === "done" ? "done" : job.state === "running" && s === job.stage ? "running" : "";
+    return `<li class="${k}" title="${esc(STAGE_NAME[s] || s)}${k ? `: ${k}` : ""}">${esc(TRACK_NAME[s] || s)}</li>`;
+  }).join("");
+  if (job.events && job.events.length) {
+    const p = $("p-log"), end = p.scrollTop + p.clientHeight >= p.scrollHeight - 30;
+    $("log").textContent = job.events.join("\n"); if (end) p.scrollTop = p.scrollHeight;
+  }
+  if (job.state === "failed" && was !== "failed") {
+    const e = job.error || {};
+    showProblem(`Processing stopped${job.stage ? ` at ${STAGE_NAME[job.stage] || job.stage}` : ""}`, e.message || "The run ended without saying why.", e.fix || "The Log tab has the last messages of the run.",
+      "Resume processing continues from the last finished stage.");
+  }
+  showFlow();
+}
+function idle() { setStatus({ state: "idle", text: !val("photos") ? "Idle — choose a photo folder" : !val("out") ? "Idle — choose a results folder" : "Ready — inspect the flight, then process it" }); }
+async function status(quiet) {
+  const out = need("out", "results folder");
+  const job = await api("status", { out }, quiet);
+  if (out !== val("out")) return job;
+  setStatus(job);
+  if (job.state !== "running" && state.polling) {  // a run just ended: show its results (not on page load)
+    clearInterval(state.polling); state.polling = null;
+    if (job.state === "done") {
+      let failed = null;
+      try { await report(); } catch (e) { failed = e; showProblem("The quality report could not be opened", e.message, e.fix, "The flight is processed; its maps are in the Maps tab."); }
+      if (out !== val("out")) return job;
+      await products().catch((e) => { failed = failed || e; });
+      if (failed) say("bad", failed.message, failed.fix); else say("good", "The flight is processed. The maps are here; the quality report is in Checks.");
+    }
+    if (job.state === "cancelled") { showEmptyChecks(); say("info", "Processing was cancelled. Resume to continue from there."); }
+    if (job.state === "failed") say("bad", "Processing stopped.", "See Checks for the cause.");
+  } else if (!quiet) say("info", "Status updated.");
+  return job;
+}
+function poll() {
+  clearInterval(state.polling);
+  let lost = 0;
+  state.polling = setInterval(() => status(true).then(() => { lost = 0; }).catch((e) => { if (++lost === 2) say("bad", e.message, e.fix); }), 3000);
+}
+async function report({ quiet = false } = {}) {
+  const out = need("out", "results folder"), r = await api("report", { out }, quiet);
+  if (out !== val("out")) return;
+  const a = r.accuracy || {}, s = r.summary || {}, g = a.gps_rmse_m || {}, c = (a.gcp || {}).control || {};
+  facts("resultFacts", [["Photos aligned", s.registered != null ? `${num(s.registered)} of ${num(s.photos)}` : null], ["Area", s.area_m2 != null ? `${num(s.area_m2 / 1e4, 2)} ha` : null],
+    ["Reprojection error", a.reproj_mean_px != null ? `${num(a.reproj_mean_px, 2)} px` : null],
+    ["GPS fit (H / V)", g.horizontal != null ? `${num(g.horizontal, 2)} / ${num(g.vertical, 2)} m` : null],
+    ["GCP error (H / V)", c.count ? `${num(c.horizontal, 3)} / ${num(c.z, 3)} m (${c.count})` : null], ["Coordinate system", s.crs]]);
+  mark("s-results", s.ok ? "ok" : "warn");
+  showChecks("Quality report", r.checks, { select: !quiet, sub: s.ok ? "The maps are ready to use. Open report has the full version to share or print."
+    : "The maps were made; read what failed before relying on them. Open report has the full version to share or print." });
+  if (!quiet) say("good", r.report_html ? `Report file: ${r.report_html}` : "Report ready.");
+}
+async function openReport() { await api("open_report", { out: need("out", "results folder") }); say("good", "The report opened in your browser."); }
+
+// ---------------------------------------------------------------- maps
+async function products({ quiet = false } = {}) {
+  const out = need("out", "results folder"), r = await api("products", { out }, quiet);
+  if (out !== val("out")) return;
+  const bar = $("prodbar"); bar.innerHTML = ""; selectTab("products");
+  r.products.forEach((p) => {
+    const b = document.createElement("button"); b.textContent = (PRODUCT[p] || [p])[0]; b.title = p; b.dataset.product = p;
+    b.setAttribute("aria-label", `Show ${p}`); b.setAttribute("aria-pressed", p === state.product);
+    b.onclick = () => showProduct(p).catch((e) => say("bad", e.message, e.fix)); bar.appendChild(b);
+  });
+  if (!r.products.length) { state.product = null; $("prodimg").hidden = true; $("prodempty").hidden = false; $("prodcap").textContent = ""; if (!quiet) say("info", "This results folder has no maps yet."); }
+  else if (!r.products.includes(state.product)) await showProduct(r.products[0]);
+  else if (!quiet) await showProduct(state.product);
+}
+async function showProduct(p) {
+  const out = need("out", "results folder"), turn = ++state.seq, [name, what] = PRODUCT[p] || [p, ""], img = $("prodimg");
+  state.product = p; selectTab("products");
+  $("prodbar").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.product === p));
+  $("prodempty").hidden = true; $("stage").setAttribute("aria-busy", "true");
+  $("prodcap").textContent = `Drawing ${name}…`; $("prodbusy").textContent = `Drawing ${name}…`; $("prodbusy").hidden = false;
+  try {
+    const r = await api("preview", { out, product: p });
+    if (turn !== state.seq) return;  // a later click won
+    const url = `${r.url}&t=${T}&v=${Date.now()}`, next = new Image();
+    next.src = url; await next.decode();
+    if (turn !== state.seq) return;
+    img.src = url; img.alt = `Preview of ${p}`; img.hidden = false;
+    const lg = r.legend, unit = lg && lg.unit ? " " + lg.unit : "";
+    const scale = lg ? `<span class="legend" role="img" aria-label="Color scale: ${esc(lg.min)}${esc(unit)} (${RAMP[lg.colormap][1]}) to ${esc(lg.max)}${esc(unit)} (${RAMP[lg.colormap][2]})">` +
+      `<span>${esc(num(lg.min))}${esc(unit)}</span><i style="background:linear-gradient(90deg,${RAMP[lg.colormap][0]})"></i><span>${esc(num(lg.max))}${esc(unit)}</span></span>` : "";
+    const full = `${out.replace(/[\\/]+$/, "")}/${p}`;
+    $("prodcap").innerHTML = `<span class="what"><b>${esc(name)}</b><span>${esc(what)}</span><span class="cut" title="${esc(full)}">Preview of ${r.width}×${r.height} px. Full resolution: ${esc(full)}</span></span>${scale}`;
+  } catch (e) {
+    if (turn !== state.seq) return;
+    img.hidden = true; $("prodempty").innerHTML = `<b>${esc(name)} could not be drawn</b>${esc(e.message || "The preview did not load.")} ${esc(e.fix || "")}`; $("prodempty").hidden = false; $("prodcap").textContent = "";
+    throw e;
+  } finally { if (turn === state.seq) { $("stage").removeAttribute("aria-busy"); $("prodbusy").hidden = true; } }
+}
+const TABS = ["checks", "products", "gcp", "log"];
+function selectTab(name) {
+  for (const t of document.querySelectorAll("[role=tab]")) {
+    const on = t.id === "tab-" + name; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; $(t.getAttribute("aria-controls")).hidden = !on;
+  }
+  if (name === "gcp") fitViewer();
+  if (name === "log") $("p-log").scrollTop = $("p-log").scrollHeight;
+}
+document.querySelectorAll("[role=tab]").forEach((t) => {
+  t.onclick = () => selectTab(t.id.slice(4));
+  t.onkeydown = (e) => {
+    const k = TABS.indexOf(t.id.slice(4)), to = { ArrowLeft: k + 3, ArrowRight: k + 1, Home: 0, End: 3 }[e.key];
+    if (to === undefined || e.altKey) return;
+    e.preventDefault(); e.stopPropagation(); selectTab(TABS[to % 4]); $("tab-" + TABS[to % 4]).focus();
+  };
+});
+
+// ---------------------------------------------------------------- ground control
+const GOOD_MARKS = 3;  // photos per point for a 3D error (bundle.py, gcp_reproj_px fix)
+function changed() { state.dirty = true; renderPoints(); }
+function renderPoints() {
+  const ul = $("points"); ul.innerHTML = "";
+  state.points.forEach((p, k) => {
+    const li = document.createElement("li"), b = document.createElement("button"), n = p.obs.length, xyz = p.xyz.join("  ");
+    b.innerHTML = `<span class="cut">${esc(p.name)}<small class="cut">${p.check ? "Checkpoint, " : ""}${esc(xyz)}</small></span><em class="${n >= GOOD_MARKS ? "good" : ""}">${count(n, "mark")}</em>`;
+    b.title = `${p.name}${p.check ? " (checkpoint)" : ""}: ${xyz}`; b.setAttribute("aria-pressed", k === state.sel); b.setAttribute("aria-label", `Point ${p.name}, ${count(n, "mark")}`);
+    b.onclick = () => { state.sel = k; clearPhoto(); renderPoints(); act(locate); };
+    li.appendChild(b); ul.appendChild(li);
+    if (k === state.sel) requestAnimationFrame(() => b.scrollIntoView({ block: "nearest" }));
+  });
+  const n = state.points.length, marks = state.points.reduce((s, p) => s + p.obs.length, 0);
+  $("pointsHead").textContent = n ? `Points (${num(n)})` : "Points";
+  $("gcpstate").textContent = state.dirty ? `${count(marks, "mark")} not saved yet.` : n ? "Marks saved." : "Use 3 or more points, each marked in 3 or more photos.";
+  $("btnLocate").disabled = $("btnDelPoint").disabled = state.sel < 0; $("btnSave").disabled = !n; $("btnApply").classList.toggle("primary", marks > 0);
+}
+function renderPhotos() {
+  const ul = $("gphotos"), p = state.points[state.sel]; ul.innerHTML = "";
+  if (p) state.located.forEach((ph) => {
+    const marked = p.obs.some((o) => o[0] === ph.image), li = document.createElement("li"), b = document.createElement("button");
+    b.innerHTML = `<span class="cut">${esc(ph.image)}</span><em class="good">${marked ? "marked" : ""}</em>`; b.title = ph.image;
+    b.setAttribute("aria-label", `Photo ${ph.image}${marked ? ", marked" : ""}`); b.setAttribute("aria-pressed", !!state.photo && state.photo.image === ph.image);
+    b.onclick = () => openPhoto(ph); li.appendChild(b); ul.appendChild(li);
+  });
+}
+async function addPoint() {
+  const crs = need("crs", "coordinate system"), name = need("gname", "point name"), xyz = [["gx", "X"], ["gy", "Y"], ["gz", "Z"]].map(([id, axis]) => parseFloat(need(id, axis + " coordinate")));
+  if (xyz.some(isNaN)) throw new Problem("The coordinates must be numbers.", "Use a point as the decimal separator.");
+  if (state.points.some((p) => p.name === name)) { $("gname").setAttribute("aria-invalid", "true"); $("gname").focus(); throw new Problem(`There is already a point named ${name}.`, "Give this one another name."); }
+  state.points.push({ name, xyz, check: $("gcheck").checked, obs: [] }); state.sel = state.points.length - 1; clearPhoto();
+  ["gname", "gx", "gy", "gz"].forEach((id) => $(id).value = ""); $("gcheck").checked = false; changed(); remember();
+  await locate();
+}
+function removePoint() {
+  const p = state.points[state.sel]; if (!p) return;
+  if (p.obs.length && !confirm(`Remove ${p.name} and its ${count(p.obs.length, "mark")}?`)) return;
+  state.points.splice(state.sel, 1); state.sel = -1; clearPhoto(); changed(); say("info", `${p.name} removed.`);
+}
+async function locate() {
+  const p = state.points[state.sel], out = need("out", "results folder"), crs = need("crs", "coordinate system");
+  if (!p) throw new Problem("No point is selected.", "Select a point in the list first.");
+  if (!Object.keys(state.photos).length) { const ph = await api("photos", { out }, true); ph.photos.forEach((x) => state.photos[x.name] = x); }
+  const r = await api("gcp_locate", { out, xyz: p.xyz, crs });
+  if (p !== state.points[state.sel]) return;  // another point was selected meanwhile
+  state.located = r.photos; renderPhotos();
+  if (!r.visible_in) say("bad", `No photo sees ${p.name}.`, "Check its coordinates and the coordinate system.");
+  else say("good", `${count(r.visible_in, "photo")} ${r.visible_in === 1 ? "sees" : "see"} ${p.name}${r.visible_in > r.photos.length ? `; the ${r.photos.length} most central are listed` : ""}. Pick one to mark it.`);
+}
+function clearPhoto() {
+  state.photo = state.view = null; state.located = []; renderPhotos();
+  for (const id of ["vimg", "cross", "mark"]) $(id).hidden = true;
+  $("viewempty").hidden = false; $("viewer").classList.remove("live"); $("viewer").removeAttribute("aria-busy"); $("viewcap").textContent = ""; $("mx").value = $("my").value = ""; photoTools();
+}
+function photoTools() {
+  const p = state.points[state.sel], ph = state.photo;
+  for (const id of ["zoomIn", "zoomOut", "btnSetMark", "mx", "my"]) $(id).disabled = !ph;
+  $("btnDelMark").disabled = !(ph && p && p.obs.some((o) => o[0] === ph.image));
+}
+function openPhoto(ph) {
+  const info = state.photos[ph.image]; if (!info) return;
+  state.photo = { ...ph, path: info.path, W: info.width, H: info.height };
+  const m = state.points[state.sel].obs.find((o) => o[0] === ph.image);
+  state.view = { cx: m ? m[1] : ph.px, cy: m ? m[2] : ph.py, span: 320, S: state.view?.S };
+  $("viewempty").hidden = true; $("viewer").classList.add("live"); renderPhotos(); fitViewer();
+}
+function fitViewer() {  // the largest square that fits beside the points without scrolling
+  if ($("p-gcp").hidden) return;
+  const box = $("p-gcp"), stacked = getComputedStyle(box).gridTemplateColumns.split(" ").length < 2;
+  const w = $("viewer").parentElement.clientWidth, h = box.clientHeight - 36 - 46 - $("viewtools").offsetHeight - 8;
+  const S = Math.floor(Math.max(260, Math.min(w, stacked ? 640 : h, 1000)));
+  $("viewer").style.width = $("viewer").style.height = `${S}px`; $("viewtools").style.maxWidth = `${Math.max(S, 360)}px`;
+  if (!stacked) document.querySelector(".points").style.maxHeight = `${box.clientHeight - 36}px`; else document.querySelector(".points").style.maxHeight = "";
+  state.S = S; drawView();
+}
+function drawView() {
+  const v = state.view, ph = state.photo; if (!ph) return;
+  v.span = Math.max(40, Math.min(v.span, Math.max(ph.W, ph.H)));
+  v.cx = Math.max(0, Math.min(v.cx, ph.W)); v.cy = Math.max(0, Math.min(v.cy, ph.H));
+  const x0 = Math.round(v.cx - v.span / 2), y0 = Math.round(v.cy - v.span / 2), s = state.S / v.span;
+  // only the part inside the photo is requested and drawn at its true scale: at an edge the rest stays empty
+  const ox = Math.max(0, x0), oy = Math.max(0, y0), w = Math.max(1, Math.min(x0 + v.span, ph.W) - ox), h = Math.max(1, Math.min(y0 + v.span, ph.H) - oy);
+  v.x0 = x0; v.y0 = y0;
+  const url = `/crop?t=${T}&path=${encodeURIComponent(ph.path)}&x0=${ox}&y0=${oy}&w=${w}&h=${h}&size=${Math.max(1, Math.round(w * s * Math.min(devicePixelRatio || 1, 2)))}`;
+  const img = $("vimg"), next = new Image(), p = state.points[state.sel], m = p.obs.find((o) => o[0] === ph.image);
+  const paint = () => {
+    if (state.view !== v || v.url !== url) return;
+    Object.assign(img.style, { left: `${(ox - x0) * s}px`, top: `${(oy - y0) * s}px`, width: `${w * s}px`, height: `${h * s}px` });
+    img.src = url; img.hidden = false; img.alt = `${ph.image}, region around pixel ${Math.round(v.cx)}, ${Math.round(v.cy)}, ${v.span} px wide`;
+    place("cross", ph.px, ph.py); if (m) place("mark", m[1], m[2]); else $("mark").hidden = true;
+    v.ready = true; $("viewer").removeAttribute("aria-busy");
+  };
+  if (v.url === url && v.ready) paint();
+  else {  // clicks wait for the new region, so a mark never lands on the old one
+    v.url = url; v.ready = false; $("viewer").setAttribute("aria-busy", "true"); next.src = url;
+    next.decode().then(paint).catch(() => { if (v.url === url && state.view === v) { clearPhoto(); say("bad", `${ph.image} could not be opened.`, "Check that the photos are still in their folder."); } });
+  }
+  $("mx").value = m ? m[1] : ""; $("my").value = m ? m[2] : ""; photoTools();
+  $("viewcap").innerHTML = `<b>${esc(ph.image)}</b> at ${(state.S / v.span).toFixed(1)}× zoom. ` + (m ? `Marked at ${m[1]}, ${m[2]} (red cross). Click again to move it.` : `Not marked yet: click the center of the target, near the yellow circle.`);
+}
+function place(id, x, y) {
+  const v = state.view, el = $(id), s = state.S / v.span, u = (x - v.x0) * s, w = (y - v.y0) * s;
+  el.hidden = !(u >= 0 && w >= 0 && u <= state.S && w <= state.S); el.style.left = `${u}px`; el.style.top = `${w}px`;
+}
+function setMark(px, py) {
+  const p = state.points[state.sel], ph = state.photo; if (!p || !ph) return;
+  if (!(px >= 0 && py >= 0 && px <= ph.W && py <= ph.H)) throw new Problem("That pixel is outside the photo.", `Use x from 0 to ${ph.W} and y from 0 to ${ph.H}.`);
+  p.obs = p.obs.filter((o) => o[0] !== ph.image); p.obs.push([ph.image, Math.round(px * 10) / 10, Math.round(py * 10) / 10]);
+  changed(); renderPhotos(); drawView();
+  const left = GOOD_MARKS - p.obs.length;
+  say("good", `${p.name} marked in ${ph.image}. ` + (left > 0 ? `Mark it in ${count(left, "more photo", "more photos")}.` : "It has enough marks; add another point or apply."));
+}
+function removeMark() {
+  const p = state.points[state.sel], ph = state.photo; if (!p || !ph) return;
+  p.obs = p.obs.filter((o) => o[0] !== ph.image); changed(); renderPhotos(); drawView(); say("info", `Mark removed from ${ph.image}.`);
+}
+$("viewer").addEventListener("click", (e) => {
+  const v = state.view; if (!state.photo || !v.ready) return;
+  const r = $("viewer").getBoundingClientRect(), s = v.span / state.S, x = v.x0 + (e.clientX - r.left) * s, y = v.y0 + (e.clientY - r.top) * s;
+  act(() => setMark(x, y));
+});
+function zoom(f) { if (state.view) { state.view.span = Math.round(state.view.span * f); drawView(); } }
+const gcpArgs = () => ({ out: need("out", "results folder"), crs: need("crs", "coordinate system"), points: state.points });
+async function saveMarks() { const r = await api("gcp_save", gcpArgs()); state.dirty = false; renderPoints(); say("good", `${count(r.observations, "mark")} saved in ${r.file}`); }
+async function applyGcp() {
+  if (!state.points.some((p) => p.obs.length)) throw new Problem("There are no marks to apply.", "Add a point and mark it in the photos first.");
+  const r = await api("gcp_apply", gcpArgs()); state.dirty = false; renderPoints();
+  say("info", `Adjusting again with ${count(state.points.length, "point")}. The maps are rebuilt; the bar at the top shows each stage.`); started(r);
+}
+async function loadMarks() {
+  if (!val("out")) return;
+  const out = val("out");
+  try { const r = await api("gcp_load", { out }, true); if (out === val("out") && r.points.length) { state.points = r.points; if (r.crs) $("crs").value = r.crs; renderPoints(); } } catch (e) {}
+}
+
+// ---------------------------------------------------------------- another project: nothing from the previous one may stay on screen
+async function outChanged() {
+  if (state.dirty && val("out") !== state.out && !confirm("The ground control marks of this project are not saved. Leave it and lose them?")) { $("out").value = state.out; return; }
+  clearInterval(state.polling); state.polling = null; state.seq++;
+  Object.assign(state, { points: [], sel: -1, photos: {}, product: null, dirty: false, out: val("out") });
+  facts("resultFacts", []); mark("s-results", ""); clearPhoto(); renderPoints();
+  $("prodbar").innerHTML = ""; $("prodimg").hidden = true; $("prodempty").innerHTML = "<b>No maps yet</b>Process a flight, or choose a results folder that already has one.";
+  $("prodempty").hidden = false; $("prodcap").textContent = ""; $("prodbusy").hidden = true; $("stage").removeAttribute("aria-busy"); $("log").textContent = "Nothing has run yet. The messages of each stage appear here while a flight is processed.";
+  say(""); remember(); idle(); if (!state.inspected) showEmptyChecks();
+  if (!val("out")) return;
+  loadMarks();
+  const out = val("out"); let job;
+  try { job = await status(true); } catch (e) { return; }  // a new folder has no job yet
+  if (out !== val("out")) return;
+  if (job.state === "running") { poll(); showEmptyChecks(); }
+  else if (job.state === "done") {
+    await report({ quiet: true }).catch(() => {});
+    if (out === val("out")) await products({ quiet: true }).catch((e) => say("bad", e.message, e.fix));
+  }
+}
+function photosChanged() {
+  remember(); state.inspected = null; state.flight = {}; facts("flightFacts", []); say("");
+  if (val("photos") && !val("out")) {  // a results folder next to the photos, editable
+    $("out").value = val("photos").replace(/[\\/]+$/, "") + "_nadir"; outChanged();
+    say("info", "The results will go next to the photos. Change the folder in step 2 if you prefer another.");
+  } else if (state.job === "idle") { idle(); showEmptyChecks(); }
+  else { showFlow(); if ($("checks").querySelector(".skeleton")) showEmptyChecks(); }  // the inspection on screen was of the previous folder
+}
+
+// ---------------------------------------------------------------- buttons and shortcuts
+async function act(f, b) {
+  if (b && (b.disabled || b.getAttribute("aria-busy") === "true")) return;
+  b?.setAttribute("aria-busy", "true");
+  try { await f(); }
+  catch (e) { if (!(e instanceof Problem)) console.error(e); say("bad", e instanceof Problem ? e.message : `Something went wrong: ${e.message}`, e.fix); }
+  finally { b?.removeAttribute("aria-busy"); }
+}
+const bind = { pickPhotos: () => pick("photos"), pickOut: () => pick("out"), btnInspect: inspect, btnEstimate: estimate, btnRun: run,
+  btnStatus: () => status(false), btnReport: () => report(), btnOpenReport: openReport, btnProducts: () => products(), btnAddPoint: addPoint,
+  btnLocate: locate, btnDelPoint: () => removePoint(), btnSave: saveMarks, btnApply: applyGcp, zoomIn: () => zoom(0.5), zoomOut: () => zoom(2),
+  btnSetMark: () => setMark(parseFloat(need("mx", "pixel x")), parseFloat(need("my", "pixel y"))), btnDelMark: () => removeMark(),
+  btnCopy: async () => {
+    if (!val("cli")) throw new Problem("There is no command yet.", "Run an action first; its command appears here.");
+    $("cli").select(); try { await navigator.clipboard.writeText($("cli").value); } catch (e) { document.execCommand("copy"); } say("good", "Command copied."); } };
+for (const [id, f] of Object.entries(bind)) $(id).onclick = () => act(f, $(id));
+const keys = { KeyO: "pickPhotos", KeyU: "pickOut", KeyI: "btnInspect", KeyE: "btnEstimate", KeyR: "btnRun", KeyS: "btnStatus", KeyQ: "btnReport",
+  KeyH: "btnOpenReport", KeyC: "btnCopy", KeyP: "btnProducts", KeyA: "btnAddPoint", KeyF: "btnLocate", KeyX: "btnDelPoint", KeyM: "btnSave", KeyG: "btnApply",
+  KeyK: "btnSetMark", KeyD: "btnDelMark" };
+function hintKey(id, alt, cap) {  // the accessible shortcut, the tooltip and the badge shown while Alt is held
+  const b = $(id), k = document.createElement("kbd"); k.textContent = cap; k.setAttribute("aria-hidden", "true"); b.appendChild(k);
+  b.setAttribute("aria-keyshortcuts", alt ? `Alt+${cap}` : cap); b.title = `${b.getAttribute("aria-label") || b.textContent.slice(0, -cap.length)} (${alt ? "Alt+" : ""}${cap})`;
+}
+for (const [code, id] of Object.entries(keys)) hintKey(id, true, code.slice(3));
+TABS.forEach((t, k) => hintKey("tab-" + t, true, String(k + 1)));
+hintKey("zoomIn", false, "+"); hintKey("zoomOut", false, "-");
+if (/Mac/.test(navigator.platform)) $("althint").textContent = "Hold Option (⌥) to see the shortcuts";
+const showKeys = (on) => document.body.classList.toggle("alt", on);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Alt") { showKeys(true); return; }
+  if (e.altKey && keys[e.code]) { e.preventDefault(); $(keys[e.code]).click(); return; }
+  if (e.altKey && /^Digit[1-4]$/.test(e.code)) { e.preventDefault(); selectTab(TABS[+e.code.slice(5) - 1]); return; }
+  if (e.key === "Enter" && e.target.id === "photos") { e.target.blur(); $("btnInspect").click(); return; }
+  if (e.key === "Enter" && e.target.id === "out") { e.target.blur(); return; }
+  if (e.key === "Enter" && ["gname", "gx", "gy", "gz"].includes(e.target.id)) { $("btnAddPoint").click(); return; }
+  if (e.key === "Enter" && ["mx", "my"].includes(e.target.id)) { $("btnSetMark").click(); return; }
+  if (/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || $("p-gcp").hidden || !state.view || e.ctrlKey || e.metaKey) return;
+  if (e.key === "+" || e.key === "=") zoom(0.5); else if (e.key === "-") zoom(2);
+  else if (e.key.startsWith("Arrow")) { const v = state.view, d = v.span / 8; v.cx += { ArrowLeft: -d, ArrowRight: d }[e.key] || 0; v.cy += { ArrowUp: -d, ArrowDown: d }[e.key] || 0; drawView(); e.preventDefault(); }
+});
+document.addEventListener("keyup", (e) => { if (e.key === "Alt") { e.preventDefault(); showKeys(false); } });
+window.addEventListener("blur", () => showKeys(false));
+window.addEventListener("resize", fitViewer);
+$("photos").addEventListener("change", photosChanged); $("crs").addEventListener("change", remember); $("out").addEventListener("change", outChanged);
+
+try { const s = JSON.parse(localStorage.getItem("nadir") || "{}"); $("photos").value = s.photos || ""; $("out").value = s.out || ""; $("crs").value = s.crs || ""; } catch (e) {}
+remember(); clearPhoto(); renderPoints(); idle(); showEmptyChecks(); selectTab("checks");
+if (val("out")) outChanged();
+</script>
+</body>
+</html>

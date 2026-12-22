@@ -1,0 +1,5 @@
+{
+  "name": "nadir",
+  "owner": {"name": "Nadir contributors"},
+  "plugins": [{"name": "nadir", "source": "./plugin", "description": "Drone photogrammetry with Nadir (MCP + skill)"}]
+}

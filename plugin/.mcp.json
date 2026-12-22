@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "nadir": {"command": "nadir", "args": ["mcp"]}
+  }
+}
