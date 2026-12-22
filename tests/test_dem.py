@@ -1,7 +1,7 @@
 import numpy as np
 import rasterio
 import synthetic
-from conftest import assert_schema
+from conftest import DENSE, assert_schema
 
 from nadir import dem, geo
 from nadir.project import read_json
@@ -42,7 +42,7 @@ def test_dsm_dtm_geotiffs_on_synthetic_flight(reconstructed):
     project, truth, _ = reconstructed
     if not (project / "dense.ply").exists():
         from nadir import dense
-        dense.run(project, max_size=800, sources=5)
+        dense.run(project, **DENSE)
     report = dem.run(project)
     assert_schema(report)
     data = read_json(project / "images.json")

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 import synthetic
-from conftest import assert_schema
+from conftest import DENSE, assert_schema
 
 from nadir import dense, dense_gpu, geo, ply
 from nadir.project import read_json
@@ -52,7 +52,7 @@ def test_gpu_patchmatch_matches_cpu_accuracy():
 
 def test_dense_cloud_lies_on_the_true_surface(reconstructed):
     project, truth, _ = reconstructed
-    report = dense.run(project, max_size=800, sources=5)
+    report = dense.run(project, **DENSE)
     assert_schema(report)
     data = read_json(project / "images.json")
     v = ply.read_ply(project / "dense.ply")
@@ -73,16 +73,16 @@ def test_depth_maps_are_recomputed_when_cameras_change(processed, monkeypatch):
     real = dense.patchmatch
     monkeypatch.setattr(dense, "dense_gpu", None, raising=False)
     monkeypatch.setattr(dense, "patchmatch", lambda *a, **k: calls.append(1) or real(*a, **k))
-    dense.run(project, max_size=800, sources=5, device="cpu")
+    dense.run(project, **DENSE, device="cpu")
     assert not calls  # same cameras and settings: every map reused
     from nadir import sfm
     model = sfm.load_model(project)
     model.C[model.reg] += [0.0, 0.0, 0.01]  # the bundle moved the cameras (e.g. after add_gcp)
     sfm.save_model(project, model, read_json(project / "images.json"), frame="enu")
     try:
-        dense.run(project, max_size=800, sources=5, device="cpu")
+        dense.run(project, **DENSE, device="cpu")
         assert len(calls) == int(model.reg.sum())  # every map recomputed for the new cameras
     finally:
         model.C[model.reg] -= [0.0, 0.0, 0.01]
         sfm.save_model(project, model, read_json(project / "images.json"), frame="enu")
-        dense.run(project, max_size=800, sources=5)
+        dense.run(project, **DENSE)

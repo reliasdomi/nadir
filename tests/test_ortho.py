@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import rasterio
 import synthetic
-from conftest import assert_schema
+from conftest import DENSE, assert_schema
 
 from nadir import dem, dense, geo, ortho
 from nadir.project import read_json
@@ -12,7 +12,7 @@ def test_ortho_matches_true_texture_in_place(reconstructed):
     project, truth, _ = reconstructed
     if not (project / "dsm.tif").exists():
         if not (project / "dense.ply").exists():
-            dense.run(project, max_size=800, sources=5)
+            dense.run(project, **DENSE)
         dem.run(project)
     report = ortho.run(project, resolution=0.1)
     assert_schema(report)

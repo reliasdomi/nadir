@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import rasterio
 import synthetic
-from conftest import assert_schema
+from conftest import DENSE, assert_schema
 from pyproj import Transformer
 
 from nadir import analysis, cli, geo, ingest, mcp, multispectral, pipeline
@@ -99,7 +99,7 @@ def ms_project(tmp_path_factory):
     root = tmp_path_factory.mktemp("ms")
     truth = synthetic.ms_flight(root / "photos")
     project = root / "project"
-    pipeline.run(root / "photos", project, config={"dense": {"max_size": 800, "sources": 5},
+    pipeline.run(root / "photos", project, config={"dense": DENSE,
                                                    "ortho": {"resolution": 0.1}})
     return project, truth
 

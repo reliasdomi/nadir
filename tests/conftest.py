@@ -2,10 +2,14 @@ import jsonschema
 import pytest
 import synthetic
 
-from nadir import bundle, features, ingest, matching, sfm
+from nadir import bundle, dense_gpu, features, ingest, matching, sfm
 from nadir.schemas import SCHEMAS
 
 K_TRUE = (-0.06, 0.015)
+# Dense settings of the shared flights. Without a GPU (CI runners) PatchMatch runs on a few CPU cores:
+# lighter settings, same accuracy limits in the tests.
+DENSE = ({"max_size": 800, "sources": 5} if dense_gpu.available()
+         else {"max_size": 600, "sources": 4, "iterations": 4})
 
 
 @pytest.fixture(scope="session")
@@ -38,7 +42,7 @@ def processed(reconstructed):
     from nadir import dem, dense, ortho, report
     project = reconstructed[0]
     if not (project / "dense.ply").exists():
-        dense.run(project, max_size=800, sources=5)
+        dense.run(project, **DENSE)
     if not (project / "dsm.tif").exists():
         dem.run(project)
     if not (project / "ortho.tif").exists():
